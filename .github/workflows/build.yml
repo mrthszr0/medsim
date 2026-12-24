@@ -1,0 +1,66 @@
+name: Build MedSim3DS v1.0 (.3dsx & .cia)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run C++17 MedSim3DS v1.0 full unit & mock-AI tests
+        run: make test
+
+  compile-3ds:
+    needs: host-tests
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install 3ds-curl, 3ds-mbedtls & 3ds-zlib portlibs
+        run: dkp-pacman -Sy --noconfirm 3ds-curl 3ds-mbedtls 3ds-zlib
+
+      - name: Compile MedSim3DS (ELF, SMDH, 3DSX)
+        run: make
+
+      - name: Upload compiled artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: compiled-intermediate
+          path: |
+            MedSim3DS.elf
+            MedSim3DS.smdh
+            MedSim3DS.3dsx
+
+  package-cia:
+    needs: compile-3ds
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download compiled ELF/SMDH/3DSX
+        uses: actions/download-artifact@v4
+        with:
+          name: compiled-intermediate
+
+      - name: Package MedSim3DS.cia
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/build_cia.py
+
+      - name: Upload MedSim3DS v1.0 Final Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MedSim3DS-v1.0-Final
+          path: |
+            MedSim3DS.3dsx
+            MedSim3DS.cia
